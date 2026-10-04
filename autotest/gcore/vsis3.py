@@ -3058,7 +3058,7 @@ def test_vsis3_6(aws_test_config, webserver_port):
                 ret = gdal.VSIFWriteL(big_buffer, 1, size, f)
             assert ret == 0
             gdal.ErrorReset()
-            gdal.VSIFCloseL(f)
+            assert gdal.VSIFCloseL(f) != 0, filename
             assert gdal.GetLastErrorMsg() == ""
 
     handler = webserver.SequentialHandler()
@@ -3125,7 +3125,7 @@ def test_vsis3_6(aws_test_config, webserver_port):
                 ret = gdal.VSIFWriteL(big_buffer, 1, size, f)
             assert ret == 0, filename
             gdal.ErrorReset()
-            gdal.VSIFCloseL(f)
+            assert gdal.VSIFCloseL(f) != 0, filename
             assert gdal.GetLastErrorMsg() == "", filename
 
     # Simulate failure in AbortMultipart stage
@@ -3166,7 +3166,7 @@ def test_vsis3_6(aws_test_config, webserver_port):
         assert ret == 0, filename
         gdal.ErrorReset()
         with gdal.quiet_errors():
-            gdal.VSIFCloseL(f)
+            assert gdal.VSIFCloseL(f) != 0, filename
         assert gdal.GetLastErrorMsg() != "", filename
 
     # Simulate failure in CompleteMultipartUpload stage

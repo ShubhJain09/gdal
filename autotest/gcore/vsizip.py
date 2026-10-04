@@ -1009,3 +1009,51 @@ def test_vsizip_vsicurl_error():
         | gdal.VSI_STAT_SET_ERROR_FLAG,
     )
     assert "server certificate verification failed" in gdal.VSIGetLastErrorMsg()
+
+
+###############################################################################
+# Test that closing a member of a zip being written reports a failure to
+# write the data still buffered by the compressor
+
+
+@pytest.mark.skipif(
+    sys.platform not in ("linux", "darwin"), reason="requires setrlimit()"
+)
+def test_vsizip_write_member_close_error(tmp_path):
+
+    resource = pytest.importorskip("resource")
+    import signal
+    import subprocess
+
+    script = (
+        "import os, sys\n"
+        "from osgeo import gdal\n"
+        "z = '/vsizip/' + sys.argv[1]\n"
+        "parent = gdal.VSIFOpenL(z, 'wb')\n"
+        "f = gdal.VSIFOpenL(z + '/a.bin', 'wb')\n"
+        "gdal.VSIFWriteL(os.urandom(65300), 1, 65300, f)\n"
+        "gdal.VSIFCloseL(f)\n"
+        "f = gdal.VSIFOpenL(z + '/b.bin', 'wb')\n"
+        "assert gdal.VSIFWriteL(os.urandom(500), 1, 500, f) == 500\n"
+        "ret = gdal.VSIFCloseL(f)\n"
+        "gdal.VSIFCloseL(parent)\n"
+        "sys.exit(0 if ret == 0 else 2)\n"
+    )
+
+    # None means no limit: checks that the script itself succeeds
+    for limit_kb in (None, 64):
+
+        def limit_file_size():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            if limit_kb:
+                resource.setrlimit(
+                    resource.RLIMIT_FSIZE, (limit_kb * 1024, limit_kb * 1024)
+                )
+
+        ret = subprocess.run(
+            [sys.executable, "-c", script, str(tmp_path / "out.zip")],
+            preexec_fn=limit_file_size,
+            capture_output=True,
+        )
+        # 2 is the script reporting a GDAL failure, unlike a Python error
+        assert ret.returncode == (2 if limit_kb else 0), (limit_kb, ret.stderr)

@@ -4855,7 +4855,9 @@ int VSIZipWriteHandle::Close()
     int nRet = 0;
     if (m_poParent)
     {
-        CPLCloseFileInZip(m_poParent->m_hZIP);
+        // Flushes the data still buffered by the compressor
+        if (CPLCloseFileInZip(m_poParent->m_hZIP) != CE_None)
+            nRet = -1;
         m_poParent->poChildInWriting = nullptr;
         if (bAutoDeleteParent)
         {

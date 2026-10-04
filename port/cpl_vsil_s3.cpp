@@ -1854,19 +1854,20 @@ int VSIMultipartWriteHandle::Close()
     if (!m_bClosed)
     {
         m_bClosed = true;
+        // m_bError means that data already accepted by Write() could not be
+        // uploaded, so the file is not complete whatever happens here
         if (m_osUploadID.empty())
         {
-            if (!m_bError && !DoSinglePartPUT())
+            if (m_bError || !DoSinglePartPUT())
                 nRet = -1;
         }
         else
         {
             if (m_bError)
             {
-                if (!m_poFS->AbortMultipart(m_osFilename, m_osUploadID,
-                                            m_poS3HandleHelper,
-                                            m_oRetryParameters))
-                    nRet = -1;
+                m_poFS->AbortMultipart(m_osFilename, m_osUploadID,
+                                       m_poS3HandleHelper, m_oRetryParameters);
+                nRet = -1;
             }
             else if (m_nBufferOff > 0 && !UploadPart())
                 nRet = -1;

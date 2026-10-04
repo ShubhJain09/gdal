@@ -6361,7 +6361,8 @@ int VSIAppendWriteHandle::Close()
     if (!m_bClosed)
     {
         m_bClosed = true;
-        if (!m_bError && !Send(true))
+        // m_bError means that data already accepted by Write() was not sent
+        if (m_bError || !Send(true))
             nRet = -1;
     }
     return nRet;

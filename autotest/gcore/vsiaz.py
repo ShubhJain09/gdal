@@ -912,7 +912,7 @@ def test_vsiaz_fake_write():
         if ret != 0:
             gdal.VSIFCloseL(f)
             pytest.fail(ret)
-        gdal.VSIFCloseL(f)
+        assert gdal.VSIFCloseL(f) != 0
 
     # Test failed writing of a block of an AppendBlob
     with gdal.config_option("VSIAZ_CHUNK_SIZE_BYTES", "10", thread_local=False):
@@ -928,7 +928,7 @@ def test_vsiaz_fake_write():
         if ret != 0:
             gdal.VSIFCloseL(f)
             pytest.fail(ret)
-        gdal.VSIFCloseL(f)
+        assert gdal.VSIFCloseL(f) != 0
 
 
 ###############################################################################
