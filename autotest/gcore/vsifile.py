@@ -1970,3 +1970,46 @@ def test_vsifile_buffering_fix_14997(tmp_path):
         assert f.read(4096 + 4096) == buffer[0 : 4096 + 4096]
         f.seek(4096)
         assert f.read(1) == buffer[4096 : 4096 + 1]
+
+
+###############################################################################
+# Test that a failed flush of data buffered by VSIFWriteL() is reported by
+# VSIFCloseL(), even if it happened during a VSIFSeekL() whose result is ignored
+
+
+@pytest.mark.skipif(
+    sys.platform not in ("linux", "darwin"), reason="requires setrlimit()"
+)
+def test_vsifile_buffered_write_error_reported_at_close(tmp_path):
+
+    resource = pytest.importorskip("resource")
+    import signal
+    import subprocess
+
+    script = (
+        "import sys\n"
+        "from osgeo import gdal\n"
+        "f = gdal.VSIFOpenL(sys.argv[1], 'wb')\n"
+        "assert gdal.VSIFWriteL(b'a' * 65536, 1, 65536, f) == 65536\n"
+        "assert gdal.VSIFWriteL(b'b' * 1000, 1, 1000, f) == 1000\n"
+        "gdal.VSIFSeekL(f, 0, 0)\n"
+        "sys.exit(0 if gdal.VSIFCloseL(f) == 0 else 2)\n"
+    )
+
+    # None means no limit: checks that the script itself succeeds
+    for limit_kb in (None, 64):
+
+        def limit_file_size():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            if limit_kb:
+                resource.setrlimit(
+                    resource.RLIMIT_FSIZE, (limit_kb * 1024, limit_kb * 1024)
+                )
+
+        ret = subprocess.run(
+            [sys.executable, "-c", script, str(tmp_path / "out.bin")],
+            preexec_fn=limit_file_size,
+            capture_output=True,
+        )
+        # 2 is the script reporting a GDAL failure, unlike a Python error
+        assert ret.returncode == (2 if limit_kb else 0), (limit_kb, ret.stderr)

@@ -236,6 +236,8 @@ class VSIUnixStdioHandle final : public VSIVirtualHandle
     // Number of valid bytes in m_abyBuffer (both for read and write buffering)
     size_t m_nBufferSize = 0;
     bool m_bBufferDirty = false;
+    // Sticky, unlike bError: set once data accepted by Write() was lost
+    bool m_bWriteError = false;
     const AccessMode eAccessMode;
     enum class Operation : unsigned char
     {
@@ -335,6 +337,8 @@ int VSIUnixStdioHandle::Close()
 #endif
 
     int ret = VSIUnixStdioHandle::Flush();
+    if (ret == 0 && m_bWriteError)
+        ret = EOF;
 
 #ifdef __linux
     if (ret == 0 && !m_bCancelCreation && !m_osFilename.empty() &&
@@ -531,6 +535,7 @@ int VSIUnixStdioHandle::Flush()
         // Sync kernel offset to our logical position before writing
         if (VSI_LSEEK64(fd, m_nFilePos - m_nBufferSize, SEEK_SET) < 0)
         {
+            m_bWriteError = true;
             return EOF;
         }
 
@@ -544,6 +549,8 @@ int VSIUnixStdioHandle::Flush()
             {
                 if (errno == EINTR)
                     continue;
+                // Write() already reported these bytes as written
+                m_bWriteError = true;
                 return EOF;
             }
             CPLAssert(static_cast<size_t>(nWritten) <= m_nBufferSize);
@@ -726,6 +733,7 @@ size_t VSIUnixStdioHandle::Write(const void *pBuffer, size_t nBytes)
             if (nWritten < 0)
             {
                 bError = true;
+                m_bWriteError = true;
                 break;
             }
             CPLAssert(static_cast<size_t>(nWritten) <= nRemaining);
